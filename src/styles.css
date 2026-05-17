@@ -452,6 +452,48 @@ h3 {
   background: rgba(255, 255, 255, 0.78);
 }
 
+.ai-insight-card {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+  border: 1px solid rgba(31, 111, 91, 0.18);
+  border-radius: 8px;
+  background: #f5fbf8;
+  padding: 14px;
+}
+
+.ai-insight-heading,
+.ai-metadata-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-insight-heading {
+  color: #1f6f5b;
+}
+
+.ai-insight-card p {
+  color: #40515a;
+}
+
+.ai-metadata-row {
+  flex-wrap: wrap;
+}
+
+.ai-metadata-row strong {
+  border-radius: 999px;
+  background: #1f6f5b;
+  color: #ffffff;
+  font-size: 0.78rem;
+  padding: 3px 8px;
+}
+
+.ai-metadata-row span {
+  color: #687078;
+  font-size: 0.84rem;
+}
+
 .editor-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -680,9 +722,42 @@ textarea {
   margin-bottom: 8px;
 }
 
+.ai-status-pill {
+  display: inline-flex;
+  justify-self: start;
+  margin-top: 14px;
+  border-radius: 999px;
+  background: #e6edf0;
+  color: #40515a;
+  font-size: 0.78rem;
+  font-weight: 760;
+  padding: 4px 9px;
+  text-transform: capitalize;
+}
+
+.ai-status-pill.complete {
+  background: #edf8f3;
+  color: #1f5d4d;
+}
+
+.ai-status-pill.processing {
+  background: #fff6df;
+  color: #705117;
+}
+
+.ai-status-pill.failed {
+  background: #fff0f0;
+  color: #8a2f2f;
+}
+
 .ai-query {
   width: 100%;
   margin-top: 18px;
+}
+
+.ai-panel-note {
+  margin-top: 10px;
+  font-size: 0.86rem;
 }
 
 .dialog-backdrop {

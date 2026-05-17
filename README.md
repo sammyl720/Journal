@@ -20,4 +20,22 @@ To enable invite-only auth, add allowed emails to `public.allowed_login_emails`,
 - Before User Created: `public.hook_restrict_signup_by_email_whitelist`
 - Custom Access Token: `public.hook_restrict_login_by_email_whitelist`
 
+## AI setup
+
+Phase 1 AI analysis runs through the Supabase Edge Function in `supabase/functions/process-entry-ai`.
+
+Deploy the function and set its OpenAI secret:
+
+```bash
+supabase functions deploy process-entry-ai
+supabase secrets set OPENAI_API_KEY=your-openai-api-key
+```
+
+Optional model overrides:
+
+```bash
+supabase secrets set OPENAI_ANALYSIS_MODEL=gpt-4.1-mini
+supabase secrets set OPENAI_EMBEDDING_MODEL=text-embedding-3-small
+```
+
 The app works in a local demo mode when Supabase variables are missing, but entries and files are stored only in browser memory in that mode.

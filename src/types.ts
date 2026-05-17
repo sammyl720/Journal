@@ -1,4 +1,5 @@
 export type AttachmentKind = 'image' | 'audio';
+export type AiStatus = 'idle' | 'processing' | 'complete' | 'failed';
 
 export interface JournalAttachment {
   id: string;
@@ -21,6 +22,12 @@ export interface JournalEntry {
   createdAt: string;
   updatedAt: string;
   aiSummary?: string | null;
+  aiTags: string[];
+  detectedMood?: string | null;
+  aiStatus: AiStatus;
+  aiError?: string | null;
+  aiProcessedAt?: string | null;
+  excludeFromAi: boolean;
   attachments: JournalAttachment[];
 }
 
@@ -44,5 +51,6 @@ export interface JournalRepository {
   isConfigured: boolean;
   listEntries(): Promise<JournalEntry[]>;
   saveEntry(draft: JournalDraft): Promise<JournalEntry>;
+  analyzeEntry(id: string): Promise<JournalEntry>;
   deleteEntry(id: string): Promise<void>;
 }

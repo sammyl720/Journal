@@ -75,6 +75,7 @@ function App() {
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [isSendingMagicLink, setIsSendingMagicLink] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const [isAnalyzingEntry, setIsAnalyzingEntry] = useState(false);
   const [magicLinkCooldown, setMagicLinkCooldown] = useState(0);
   const [email, setEmail] = useState('');
   const [sessionEmail, setSessionEmail] = useState<string | null>(null);
@@ -88,6 +89,12 @@ function App() {
   const isEditing = Boolean(draft.id && selectedEntry);
   const canSendMagicLink =
     isSupabaseConfigured && Boolean(email.trim()) && !isSendingMagicLink && magicLinkCooldown === 0;
+  const canAnalyzeEntry =
+    isSupabaseConfigured &&
+    Boolean(sessionEmail) &&
+    Boolean(selectedEntry) &&
+    selectedEntry?.aiStatus !== 'processing' &&
+    !isAnalyzingEntry;
 
   const filteredEntries = useMemo(() => {
     const normalizedQuery = query.toLowerCase().trim();
@@ -314,6 +321,47 @@ function App() {
     }
   };
 
+  const handleAnalyzeEntry = async () => {
+    if (!selectedEntry || !canAnalyzeEntry) return;
+
+    setError('');
+    setStatus('');
+    setIsAnalyzingEntry(true);
+
+    const processingEntry: JournalEntry = {
+      ...selectedEntry,
+      aiStatus: 'processing',
+      aiError: null,
+    };
+    setEntries((current) =>
+      current.map((entry) => (entry.id === selectedEntry.id ? processingEntry : entry)),
+    );
+
+    try {
+      const analyzedEntry = await journalRepository.analyzeEntry(selectedEntry.id);
+      const mergedEntry = {
+        ...analyzedEntry,
+        attachments: selectedEntry.attachments,
+      };
+      setEntries((current) =>
+        current.map((entry) => (entry.id === selectedEntry.id ? mergedEntry : entry)),
+      );
+      setStatus('AI analysis complete');
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : 'Unable to analyze entry.';
+      setEntries((current) =>
+        current.map((entry) =>
+          entry.id === selectedEntry.id
+            ? { ...entry, aiStatus: 'failed', aiError: message }
+            : entry,
+        ),
+      );
+      setError(message);
+    } finally {
+      setIsAnalyzingEntry(false);
+    }
+  };
+
   const removeDraftAttachment = (id: string) => {
     setDraft((current) => {
       const attachment = current.attachments.find((item) => item.id === id);
@@ -485,6 +533,31 @@ function App() {
           </div>
         </div>
 
+        {selectedEntry?.aiStatus === 'complete' && selectedEntry.aiSummary ? (
+          <section className="ai-insight-card">
+            <div className="ai-insight-heading">
+              <Sparkles size={18} />
+              <h3>AI summary</h3>
+            </div>
+            <p>{selectedEntry.aiSummary}</p>
+            <div className="ai-metadata-row">
+              {selectedEntry.detectedMood ? <strong>{selectedEntry.detectedMood}</strong> : null}
+              {selectedEntry.aiProcessedAt ? <span>{formatDate(selectedEntry.aiProcessedAt)}</span> : null}
+            </div>
+            {selectedEntry.aiTags.length > 0 ? (
+              <div className="tag-row">
+                {selectedEntry.aiTags.map((tag) => (
+                  <em key={tag}>{tag}</em>
+                ))}
+              </div>
+            ) : null}
+          </section>
+        ) : null}
+
+        {selectedEntry?.aiStatus === 'failed' && selectedEntry.aiError ? (
+          <div className="notice error">{selectedEntry.aiError}</div>
+        ) : null}
+
         {error ? <div className="notice error">{error}</div> : null}
         {status ? <div className="notice">{status}</div> : null}
 
@@ -610,15 +683,26 @@ function App() {
         <div className="ai-icon">
           <Bot size={22} />
         </div>
-        <h3>AI-ready</h3>
+        <h3>Entry intelligence</h3>
         <p>
-          Entries include summary and embedding fields in Supabase so semantic search, chat, and
-          timeline insights can be added without changing the core journal model.
+          Generate a summary, suggested tags, detected mood, and a search embedding for the selected
+          entry.
         </p>
-        <button className="ai-query" type="button" disabled>
+        <div className={`ai-status-pill ${selectedEntry?.aiStatus ?? 'idle'}`}>
+          {selectedEntry?.aiStatus ?? 'idle'}
+        </div>
+        <button
+          className="ai-query"
+          type="button"
+          onClick={handleAnalyzeEntry}
+          disabled={!canAnalyzeEntry}
+        >
           <Sparkles size={17} />
-          Query entries
+          {isAnalyzingEntry || selectedEntry?.aiStatus === 'processing' ? 'Analyzing' : 'Analyze entry'}
         </button>
+        {!sessionEmail && isSupabaseConfigured ? (
+          <p className="ai-panel-note">Sign in before running AI analysis.</p>
+        ) : null}
       </aside>
 
       {isConfirmingDelete && selectedEntry ? (

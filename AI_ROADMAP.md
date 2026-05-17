@@ -4,14 +4,14 @@ This roadmap tracks planned AI features for the Journal app. The guiding princip
 
 ## Phase 1: Entry Intelligence
 
-- [ ] Add Supabase Edge Function: `process-entry-ai`
-- [ ] Add OpenAI server-side integration through the Edge Function
-- [ ] Generate `ai_summary` for saved entries
-- [ ] Generate suggested tags for saved entries
-- [ ] Generate detected mood for saved entries
-- [ ] Store entry embeddings in `journal_entries.embedding`
-- [ ] Add UI state for AI processing: idle, processing, complete, failed
-- [ ] Add manual `Analyze entry` action in the editor
+- [x] Add Supabase Edge Function: `process-entry-ai`
+- [x] Add OpenAI server-side integration through the Edge Function
+- [x] Generate `ai_summary` for saved entries
+- [x] Generate suggested tags for saved entries
+- [x] Generate detected mood for saved entries
+- [x] Store entry embeddings in `journal_entries.embedding`
+- [x] Add UI state for AI processing: idle, processing, complete, failed
+- [x] Add manual `Analyze entry` action in the editor
 
 ## Phase 2: Semantic Search
 
@@ -60,16 +60,19 @@ This roadmap tracks planned AI features for the Journal app. The guiding princip
 Existing AI-ready fields:
 
 - `journal_entries.ai_summary`
+- `journal_entries.ai_tags`
+- `journal_entries.detected_mood`
+- `journal_entries.ai_status`
+- `journal_entries.ai_error`
+- `journal_entries.ai_processed_at`
+- `journal_entries.exclude_from_ai`
 - `journal_entries.embedding`
 - `journal_attachments.transcription`
 
 Likely future fields:
 
-- `journal_entries.ai_tags text[]`
-- `journal_entries.detected_mood text`
-- `journal_entries.ai_status text`
-- `journal_entries.ai_processed_at timestamptz`
-- `journal_entries.exclude_from_ai boolean not null default false`
+- `journal_entries.ai_title_suggestion text`
+- `journal_entries.ai_reflection_questions text[]`
 
 ## Recommended First Task
 

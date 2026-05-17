@@ -16,6 +16,12 @@ type EntryRow = {
   created_at: string;
   updated_at: string;
   ai_summary: string | null;
+  ai_tags: string[] | null;
+  detected_mood: string | null;
+  ai_status: 'idle' | 'processing' | 'complete' | 'failed' | null;
+  ai_error: string | null;
+  ai_processed_at: string | null;
+  exclude_from_ai: boolean | null;
 };
 
 type AttachmentRow = {
@@ -43,8 +49,17 @@ const mapEntry = (row: EntryRow, attachments: JournalAttachment[] = []): Journal
   createdAt: row.created_at,
   updatedAt: row.updated_at,
   aiSummary: row.ai_summary,
+  aiTags: row.ai_tags ?? [],
+  detectedMood: row.detected_mood,
+  aiStatus: row.ai_status ?? 'idle',
+  aiError: row.ai_error,
+  aiProcessedAt: row.ai_processed_at,
+  excludeFromAi: row.exclude_from_ai ?? false,
   attachments,
 });
+
+const entrySelect =
+  'id,title,content_markdown,mood,tags,created_at,updated_at,ai_summary,ai_tags,detected_mood,ai_status,ai_error,ai_processed_at,exclude_from_ai';
 
 const mapAttachment = (row: AttachmentRow): JournalAttachment => ({
   id: row.id,
@@ -71,6 +86,12 @@ class MemoryJournalRepository implements JournalRepository {
       createdAt: now(),
       updatedAt: now(),
       aiSummary: null,
+      aiTags: [],
+      detectedMood: null,
+      aiStatus: 'idle',
+      aiError: null,
+      aiProcessedAt: null,
+      excludeFromAi: false,
       attachments: [],
     },
   ];
@@ -92,6 +113,12 @@ class MemoryJournalRepository implements JournalRepository {
       createdAt: existing?.createdAt ?? timestamp,
       updatedAt: timestamp,
       aiSummary: existing?.aiSummary ?? null,
+      aiTags: existing?.aiTags ?? [],
+      detectedMood: existing?.detectedMood ?? null,
+      aiStatus: existing?.aiStatus ?? 'idle',
+      aiError: existing?.aiError ?? null,
+      aiProcessedAt: existing?.aiProcessedAt ?? null,
+      excludeFromAi: existing?.excludeFromAi ?? false,
       attachments: [
         ...(existing?.attachments ?? []),
         ...draft.attachments.map((attachment) => draftAttachmentToJournalAttachment(attachment, entryId)),
@@ -107,6 +134,24 @@ class MemoryJournalRepository implements JournalRepository {
 
   async deleteEntry(id: string) {
     this.#entries = this.#entries.filter((entry) => entry.id !== id);
+  }
+
+  async analyzeEntry(id: string) {
+    const entry = this.#entries.find((item) => item.id === id);
+    if (!entry) throw new Error('Entry not found.');
+
+    const analyzedEntry: JournalEntry = {
+      ...entry,
+      aiSummary: 'Demo summary: AI analysis is available after Supabase Edge Functions are deployed.',
+      aiTags: Array.from(new Set([...entry.tags, 'ai-ready'])),
+      detectedMood: entry.mood || 'Reflective',
+      aiStatus: 'complete',
+      aiError: null,
+      aiProcessedAt: now(),
+    };
+
+    this.#entries = this.#entries.map((item) => (item.id === id ? analyzedEntry : item));
+    return analyzedEntry;
   }
 }
 
@@ -133,7 +178,7 @@ class SupabaseJournalRepository implements JournalRepository {
 
     const { data: entries, error: entriesError } = await supabase
       .from('journal_entries')
-      .select('id,title,content_markdown,mood,tags,created_at,updated_at,ai_summary')
+      .select(entrySelect)
       .order('updated_at', { ascending: false });
 
     if (entriesError) throw new Error(`Unable to load journal entries: ${entriesError.message}`);
@@ -193,7 +238,7 @@ class SupabaseJournalRepository implements JournalRepository {
     const { data: entryRow, error: entryError } = await supabase
       .from('journal_entries')
       .upsert(payload)
-      .select('id,title,content_markdown,mood,tags,created_at,updated_at,ai_summary')
+      .select(entrySelect)
       .single();
 
     if (entryError) throw new Error(`Entry save failed: ${entryError.message}`);
@@ -221,6 +266,19 @@ class SupabaseJournalRepository implements JournalRepository {
     if (!supabase) return;
     const { error } = await supabase.from('journal_entries').delete().eq('id', id);
     if (error) throw new Error(`Entry delete failed: ${error.message}`);
+  }
+
+  async analyzeEntry(id: string) {
+    if (!supabase) throw new Error('Supabase is not configured.');
+
+    const { data, error } = await supabase.functions.invoke('process-entry-ai', {
+      body: { entry_id: id },
+    });
+
+    if (error) throw new Error(`AI analysis failed: ${error.message}`);
+    if (!data?.entry) throw new Error('AI analysis did not return an updated entry.');
+
+    return mapEntry(data.entry as EntryRow);
   }
 
   async #uploadAttachment(entryId: string, userId: string, attachment: DraftAttachment) {

@@ -13,6 +13,14 @@ create table if not exists journal_entries (
   embedding vector(1536)
 );
 
+alter table journal_entries
+  add column if not exists ai_tags text[] not null default '{}',
+  add column if not exists detected_mood text,
+  add column if not exists ai_status text not null default 'idle',
+  add column if not exists ai_error text,
+  add column if not exists ai_processed_at timestamptz,
+  add column if not exists exclude_from_ai boolean not null default false;
+
 create table if not exists journal_attachments (
   id uuid primary key default gen_random_uuid(),
   entry_id uuid not null references journal_entries(id) on delete cascade,
