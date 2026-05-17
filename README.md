@@ -13,6 +13,11 @@ Copy `.env.example` to `.env.local` and add your Supabase project URL and publis
 
 ## Supabase setup
 
-Run the SQL in `supabase/schema.sql` from the Supabase SQL editor. It creates the journal tables, row-level security policies, and the public `journal-attachments` storage bucket with per-user upload policies.
+Run the SQL in `supabase/schema.sql` from the Supabase SQL editor. It creates the journal tables, row-level security policies, the public `journal-attachments` storage bucket with per-user upload policies, and the optional email allowlist table/hooks for invite-only auth.
+
+To enable invite-only auth, add allowed emails to `public.allowed_login_emails`, then enable these hooks in the Supabase Dashboard under Authentication > Hooks:
+
+- Before User Created: `public.hook_restrict_signup_by_email_whitelist`
+- Custom Access Token: `public.hook_restrict_login_by_email_whitelist`
 
 The app works in a local demo mode when Supabase variables are missing, but entries and files are stored only in browser memory in that mode.

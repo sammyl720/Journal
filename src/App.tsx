@@ -7,12 +7,16 @@ import {
   FilePlus,
   Headphones,
   ImagePlus,
+  LogOut,
+  Mail,
   Mic,
   PencilLine,
   Save,
   Search,
+  ShieldCheck,
   Sparkles,
   Trash2,
+  UserRound,
 } from 'lucide-react';
 import { journalRepository } from './services/journalRepository';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
@@ -67,6 +71,8 @@ function App() {
   const [isLoading, setIsLoading] = useState(true);
   const [isRecording, setIsRecording] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const [isSendingMagicLink, setIsSendingMagicLink] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
   const [email, setEmail] = useState('');
   const [sessionEmail, setSessionEmail] = useState<string | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -250,12 +256,38 @@ function App() {
     if (!supabase || !email.trim()) return;
     setError('');
     setStatus('');
-    const { error: signInError } = await supabase.auth.signInWithOtp({
-      email: email.trim(),
-      options: { emailRedirectTo: window.location.origin },
-    });
-    if (signInError) setError(signInError.message);
-    else setStatus('Check your email for a sign-in link.');
+    setIsSendingMagicLink(true);
+    try {
+      const { error: signInError } = await supabase.auth.signInWithOtp({
+        email: email.trim(),
+        options: { emailRedirectTo: window.location.origin },
+      });
+      if (signInError) setError(signInError.message);
+      else setStatus('Check your email for a sign-in link.');
+    } finally {
+      setIsSendingMagicLink(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    if (!supabase) return;
+    setError('');
+    setStatus('');
+    setIsSigningOut(true);
+    try {
+      const { error: signOutError } = await supabase.auth.signOut();
+      if (signOutError) {
+        setError(signOutError.message);
+        return;
+      }
+      setSessionEmail(null);
+      setEntries([]);
+      setSelectedId(null);
+      setDraft(emptyDraft());
+      setStatus('Signed out');
+    } finally {
+      setIsSigningOut(false);
+    }
   };
 
   const removeDraftAttachment = (id: string) => {
@@ -275,13 +307,70 @@ function App() {
         <div className="brand-row">
           <div>
             <h1>Journal</h1>
-            <p>{journalRepository.isConfigured ? 'Supabase connected' : 'Local demo mode'}</p>
+            <p>{journalRepository.isConfigured ? 'Private Supabase journal' : 'Local demo mode'}</p>
           </div>
           <button className="new-entry-button" type="button" onClick={handleNewEntry}>
             <FilePlus size={18} />
             New
           </button>
         </div>
+
+        <section className={`auth-card ${sessionEmail ? 'signed-in' : ''}`}>
+          <div className="auth-card-header">
+            <div className="auth-avatar">
+              {sessionEmail ? <UserRound size={20} /> : <ShieldCheck size={20} />}
+            </div>
+            <div>
+              <strong>{sessionEmail ? 'Signed in' : 'Sign in'}</strong>
+              <p>
+                {sessionEmail
+                  ? sessionEmail
+                  : journalRepository.isConfigured
+                    ? 'Use an allowed email to unlock syncing.'
+                    : 'Local mode keeps data in this browser.'}
+              </p>
+            </div>
+          </div>
+
+          {isSupabaseConfigured ? (
+            sessionEmail ? (
+              <button
+                className="auth-action"
+                type="button"
+                onClick={handleSignOut}
+                disabled={isSigningOut}
+              >
+                <LogOut size={17} />
+                {isSigningOut ? 'Signing out' : 'Log out'}
+              </button>
+            ) : (
+              <div className="login-form">
+                <label htmlFor="login-email">Email</label>
+                <div className="login-input-row">
+                  <Mail size={17} />
+                  <input
+                    id="login-email"
+                    type="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="you@example.com"
+                  />
+                </div>
+                <button
+                  className="primary-button"
+                  type="button"
+                  onClick={handleMagicLink}
+                  disabled={isSendingMagicLink || !email.trim()}
+                >
+                  <Mail size={17} />
+                  {isSendingMagicLink ? 'Sending' : 'Send magic link'}
+                </button>
+              </div>
+            )
+          ) : (
+            <div className="auth-footnote">Add Supabase environment variables to enable login.</div>
+          )}
+        </section>
 
         <div className="search-box">
           <Search size={17} />
@@ -371,20 +460,6 @@ function App() {
         {!isSupabaseConfigured ? (
           <div className="notice">
             Add Supabase environment variables to persist entries, uploads, and future AI metadata.
-          </div>
-        ) : null}
-
-        {isSupabaseConfigured && !sessionEmail ? (
-          <div className="auth-strip">
-            <input
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="Email for Supabase magic link"
-            />
-            <button type="button" className="ghost-button" onClick={handleMagicLink}>
-              Sign in
-            </button>
           </div>
         ) : null}
 

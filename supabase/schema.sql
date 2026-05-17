@@ -28,6 +28,11 @@ create table if not exists journal_attachments (
   created_at timestamptz not null default now()
 );
 
+create table if not exists allowed_login_emails (
+  email text primary key,
+  created_at timestamptz not null default now()
+);
+
 create index if not exists journal_entries_user_created_idx
   on journal_entries (user_id, created_at desc);
 
@@ -40,6 +45,13 @@ create index if not exists journal_entries_embedding_idx
 
 alter table journal_entries enable row level security;
 alter table journal_attachments enable row level security;
+alter table allowed_login_emails enable row level security;
+
+drop policy if exists "Auth admin can read allowed login emails" on allowed_login_emails;
+create policy "Auth admin can read allowed login emails"
+  on allowed_login_emails for select
+  to supabase_auth_admin
+  using (true);
 
 drop policy if exists "Users can read own entries" on journal_entries;
 create policy "Users can read own entries"
@@ -116,6 +128,74 @@ create policy "Users can delete own journal files"
     bucket_id = 'journal-attachments'
     and auth.uid()::text = (storage.foldername(name))[1]
   );
+
+grant select on table allowed_login_emails to supabase_auth_admin;
+grant usage on schema public to supabase_auth_admin;
+
+create or replace function hook_restrict_signup_by_email_whitelist(event jsonb)
+returns jsonb
+language plpgsql
+stable
+set search_path = public
+as $$
+declare
+  incoming_email text;
+begin
+  incoming_email := lower(event #>> '{user,email}');
+
+  if incoming_email is null
+    or not exists (
+      select 1
+      from allowed_login_emails
+      where lower(email) = incoming_email
+    )
+  then
+    return jsonb_build_object(
+      'error', jsonb_build_object(
+        'http_code', 403,
+        'message', 'Your email is not on the signup allowlist.'
+      )
+    );
+  end if;
+
+  return '{}'::jsonb;
+end;
+$$;
+
+create or replace function hook_restrict_login_by_email_whitelist(event jsonb)
+returns jsonb
+language plpgsql
+stable
+set search_path = public
+as $$
+declare
+  incoming_email text;
+begin
+  incoming_email := lower(event #>> '{claims,email}');
+
+  if incoming_email is null
+    or not exists (
+      select 1
+      from allowed_login_emails
+      where lower(email) = incoming_email
+    )
+  then
+    return jsonb_build_object(
+      'error', jsonb_build_object(
+        'http_code', 403,
+        'message', 'Your email is not on the login allowlist.'
+      )
+    );
+  end if;
+
+  return jsonb_build_object('claims', event->'claims');
+end;
+$$;
+
+grant execute on function hook_restrict_signup_by_email_whitelist(jsonb) to supabase_auth_admin;
+grant execute on function hook_restrict_login_by_email_whitelist(jsonb) to supabase_auth_admin;
+revoke execute on function hook_restrict_signup_by_email_whitelist(jsonb) from anon, authenticated, public;
+revoke execute on function hook_restrict_login_by_email_whitelist(jsonb) from anon, authenticated, public;
 
 create or replace function match_journal_entries(
   query_embedding vector(1536),
