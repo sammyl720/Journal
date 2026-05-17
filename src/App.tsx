@@ -60,6 +60,8 @@ const fileToDraftAttachment = (file: File, kind: DraftAttachment['kind']): Draft
   url: URL.createObjectURL(file),
 });
 
+const MAGIC_LINK_COOLDOWN_SECONDS = 60;
+
 function App() {
   const [entries, setEntries] = useState<JournalEntry[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -73,6 +75,7 @@ function App() {
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [isSendingMagicLink, setIsSendingMagicLink] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const [magicLinkCooldown, setMagicLinkCooldown] = useState(0);
   const [email, setEmail] = useState('');
   const [sessionEmail, setSessionEmail] = useState<string | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -83,6 +86,8 @@ function App() {
     [entries, selectedId],
   );
   const isEditing = Boolean(draft.id && selectedEntry);
+  const canSendMagicLink =
+    isSupabaseConfigured && Boolean(email.trim()) && !isSendingMagicLink && magicLinkCooldown === 0;
 
   const filteredEntries = useMemo(() => {
     const normalizedQuery = query.toLowerCase().trim();
@@ -139,6 +144,16 @@ function App() {
       draft.attachments.forEach((attachment) => URL.revokeObjectURL(attachment.url));
     };
   }, [draft.attachments]);
+
+  useEffect(() => {
+    if (magicLinkCooldown === 0) return;
+
+    const timer = window.setTimeout(() => {
+      setMagicLinkCooldown((current) => Math.max(0, current - 1));
+    }, 1000);
+
+    return () => window.clearTimeout(timer);
+  }, [magicLinkCooldown]);
 
   const handleSelectEntry = (entry: JournalEntry) => {
     setSelectedId(entry.id);
@@ -253,7 +268,7 @@ function App() {
   };
 
   const handleMagicLink = async () => {
-    if (!supabase || !email.trim()) return;
+    if (!supabase || !canSendMagicLink) return;
     setError('');
     setStatus('');
     setIsSendingMagicLink(true);
@@ -262,8 +277,17 @@ function App() {
         email: email.trim(),
         options: { emailRedirectTo: window.location.origin },
       });
-      if (signInError) setError(signInError.message);
-      else setStatus('Check your email for a sign-in link.');
+      if (signInError) {
+        if (signInError.message.toLowerCase().includes('rate limit')) {
+          setMagicLinkCooldown(MAGIC_LINK_COOLDOWN_SECONDS);
+          setError('Email rate limit exceeded. Wait about 60 seconds before requesting another magic link.');
+        } else {
+          setError(signInError.message);
+        }
+      } else {
+        setMagicLinkCooldown(MAGIC_LINK_COOLDOWN_SECONDS);
+        setStatus('Check your email for a sign-in link. You can request another link in 60 seconds.');
+      }
     } finally {
       setIsSendingMagicLink(false);
     }
@@ -360,11 +384,18 @@ function App() {
                   className="primary-button"
                   type="button"
                   onClick={handleMagicLink}
-                  disabled={isSendingMagicLink || !email.trim()}
+                  disabled={!canSendMagicLink}
                 >
                   <Mail size={17} />
-                  {isSendingMagicLink ? 'Sending' : 'Send magic link'}
+                  {isSendingMagicLink
+                    ? 'Sending'
+                    : magicLinkCooldown > 0
+                      ? `Retry in ${magicLinkCooldown}s`
+                      : 'Send magic link'}
                 </button>
+                <p className="login-hint">
+                  Magic links can only be requested about once per minute for the same email.
+                </p>
               </div>
             )
           ) : (
