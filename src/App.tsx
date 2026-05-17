@@ -4,10 +4,11 @@ import remarkGfm from 'remark-gfm';
 import {
   Bot,
   CalendarDays,
+  FilePlus,
   Headphones,
   ImagePlus,
   Mic,
-  PanelLeft,
+  PencilLine,
   Save,
   Search,
   Sparkles,
@@ -74,6 +75,7 @@ function App() {
     () => entries.find((entry) => entry.id === selectedId) ?? null,
     [entries, selectedId],
   );
+  const isEditing = Boolean(draft.id && selectedEntry);
 
   const filteredEntries = useMemo(() => {
     const normalizedQuery = query.toLowerCase().trim();
@@ -270,8 +272,9 @@ function App() {
             <h1>Journal</h1>
             <p>{journalRepository.isConfigured ? 'Supabase connected' : 'Local demo mode'}</p>
           </div>
-          <button className="icon-button" type="button" onClick={handleNewEntry} aria-label="New entry">
-            <PanelLeft size={19} />
+          <button className="new-entry-button" type="button" onClick={handleNewEntry}>
+            <FilePlus size={18} />
+            New
           </button>
         </div>
 
@@ -286,6 +289,12 @@ function App() {
         </div>
 
         <div className="entry-list">
+          {!isEditing ? (
+            <div className="draft-card">
+              <FilePlus size={16} />
+              <span>Composing a new entry</span>
+            </div>
+          ) : null}
           {isLoading ? <p className="muted">Loading entries...</p> : null}
           {filteredEntries.map((entry) => (
             <button
@@ -299,6 +308,7 @@ function App() {
                 <CalendarDays size={13} />
                 {formatDate(entry.updatedAt)}
               </small>
+              {entry.id === selectedId ? <strong className="entry-state">Editing</strong> : null}
               <p>{entry.contentMarkdown.replace(/[#*_>`-]/g, '').slice(0, 110)}</p>
               <div className="tag-row">
                 {entry.tags.slice(0, 3).map((tag) => (
@@ -314,22 +324,36 @@ function App() {
       </aside>
 
       <section className="workspace">
-        <header className="topbar">
+        <header className={`topbar ${isEditing ? 'edit-mode' : 'create-mode'}`}>
           <div>
-            <span className="eyebrow">Markdown journal</span>
-            <h2>{draft.id ? 'Edit entry' : 'New entry'}</h2>
+            <span className="eyebrow">{isEditing ? 'Editing saved entry' : 'Creating new entry'}</span>
+            <h2>{isEditing ? selectedEntry?.title || 'Edit entry' : 'New journal entry'}</h2>
           </div>
           <div className="topbar-actions">
-            <button className="ghost-button" type="button" onClick={handleDelete} disabled={!selectedId}>
+            <button className="ghost-button" type="button" onClick={handleDelete} disabled={!isEditing}>
               <Trash2 size={17} />
               Delete
             </button>
             <button className="primary-button" type="button" onClick={handleSave} disabled={isSaving}>
               <Save size={17} />
-              {isSaving ? 'Saving' : 'Save'}
+              {isSaving ? 'Saving' : isEditing ? 'Update' : 'Create'}
             </button>
           </div>
         </header>
+
+        <div className={`mode-banner ${isEditing ? 'editing' : 'creating'}`}>
+          <div className="mode-icon">
+            {isEditing ? <PencilLine size={19} /> : <FilePlus size={19} />}
+          </div>
+          <div>
+            <strong>{isEditing ? 'Editing an existing entry' : 'Adding a new entry'}</strong>
+            <p>
+              {isEditing && selectedEntry
+                ? `Last updated ${formatDate(selectedEntry.updatedAt)}. Changes will update this saved entry.`
+                : 'This draft is not saved yet. Use Create when the title and body are ready.'}
+            </p>
+          </div>
+        </div>
 
         {error ? <div className="notice error">{error}</div> : null}
         {status ? <div className="notice">{status}</div> : null}
