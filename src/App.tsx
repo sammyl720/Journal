@@ -66,6 +66,7 @@ function App() {
   const [isSaving, setIsSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isRecording, setIsRecording] = useState(false);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [email, setEmail] = useState('');
   const [sessionEmail, setSessionEmail] = useState<string | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -136,6 +137,7 @@ function App() {
   const handleSelectEntry = (entry: JournalEntry) => {
     setSelectedId(entry.id);
     setDraft(entryToDraft(entry));
+    setIsConfirmingDelete(false);
     setStatus('');
     setError('');
   };
@@ -143,6 +145,7 @@ function App() {
   const handleNewEntry = () => {
     setSelectedId(null);
     setDraft(emptyDraft());
+    setIsConfirmingDelete(false);
     setStatus('');
     setError('');
   };
@@ -168,6 +171,7 @@ function App() {
       });
       setSelectedId(saved.id);
       setDraft(entryToDraft(saved));
+      setIsConfirmingDelete(false);
       setStatus('Saved');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Unable to save entry.');
@@ -186,6 +190,7 @@ function App() {
       const nextSelected = nextEntries[0] ?? null;
       setSelectedId(nextSelected?.id ?? null);
       setDraft(nextSelected ? entryToDraft(nextSelected) : emptyDraft());
+      setIsConfirmingDelete(false);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Unable to delete entry.');
     }
@@ -330,7 +335,12 @@ function App() {
             <h2>{isEditing ? selectedEntry?.title || 'Edit entry' : 'New journal entry'}</h2>
           </div>
           <div className="topbar-actions">
-            <button className="ghost-button" type="button" onClick={handleDelete} disabled={!isEditing}>
+            <button
+              className="ghost-button"
+              type="button"
+              onClick={() => setIsConfirmingDelete(true)}
+              disabled={!isEditing}
+            >
               <Trash2 size={17} />
               Delete
             </button>
@@ -504,6 +514,42 @@ function App() {
           Query entries
         </button>
       </aside>
+
+      {isConfirmingDelete && selectedEntry ? (
+        <div className="dialog-backdrop" role="presentation">
+          <section
+            className="confirm-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-dialog-title"
+          >
+            <div className="dialog-icon">
+              <Trash2 size={22} />
+            </div>
+            <div>
+              <span className="eyebrow danger">Delete entry</span>
+              <h2 id="delete-dialog-title">{selectedEntry.title}</h2>
+              <p>
+                This will permanently delete the journal entry and its attachment records. This
+                action cannot be undone.
+              </p>
+            </div>
+            <div className="dialog-actions">
+              <button
+                className="ghost-button"
+                type="button"
+                onClick={() => setIsConfirmingDelete(false)}
+              >
+                Cancel
+              </button>
+              <button className="danger-button" type="button" onClick={handleDelete}>
+                <Trash2 size={17} />
+                Delete entry
+              </button>
+            </div>
+          </section>
+        </div>
+      ) : null}
     </main>
   );
 }

@@ -147,6 +147,19 @@ h3 {
   padding: 0 16px;
 }
 
+.danger-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  border: 1px solid #9b3434;
+  border-radius: 8px;
+  background: #9b3434;
+  color: #ffffff;
+  padding: 0 16px;
+}
+
 .ghost-button {
   padding: 0 14px;
 }
@@ -268,6 +281,10 @@ h3 {
   font-weight: 800;
   letter-spacing: 0;
   text-transform: uppercase;
+}
+
+.eyebrow.danger {
+  color: #9b3434;
 }
 
 .topbar-actions,
@@ -575,6 +592,48 @@ textarea {
   margin-top: 18px;
 }
 
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  align-items: end;
+  background: rgba(28, 31, 34, 0.46);
+  padding: 12px;
+}
+
+.confirm-dialog {
+  display: grid;
+  gap: 14px;
+  width: 100%;
+  border: 1px solid rgba(155, 52, 52, 0.18);
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 24px 70px rgba(28, 31, 34, 0.24);
+  padding: 18px;
+}
+
+.confirm-dialog p {
+  margin-top: 8px;
+  color: #687078;
+}
+
+.dialog-icon {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  border-radius: 8px;
+  background: #fff0f0;
+  color: #9b3434;
+}
+
+.dialog-actions {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
 @media (min-width: 560px) {
   .app-shell {
     gap: 16px;
@@ -593,6 +652,19 @@ textarea {
 
   .meta-row {
     grid-template-columns: minmax(120px, 0.45fr) minmax(0, 1fr);
+  }
+
+  .dialog-backdrop {
+    align-items: center;
+    justify-items: center;
+  }
+
+  .confirm-dialog {
+    max-width: 460px;
+  }
+
+  .dialog-actions {
+    grid-template-columns: 1fr 1fr;
   }
 }
 
