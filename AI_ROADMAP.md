@@ -15,11 +15,11 @@ This roadmap tracks planned AI features for the Journal app. The guiding princip
 
 ## Phase 2: Semantic Search
 
-- [ ] Add query embedding generation
-- [ ] Use `match_journal_entries` RPC for vector search
-- [ ] Combine semantic results with existing keyword filtering
-- [ ] Show matched entries with relevance context
-- [ ] Add empty/error states for AI search
+- [x] Add query embedding generation
+- [x] Use `match_journal_entries` RPC for vector search
+- [x] Combine semantic results with existing keyword filtering
+- [x] Show matched entries with relevance context
+- [x] Add empty/error states for AI search
 
 ## Phase 3: Ask My Journal
 

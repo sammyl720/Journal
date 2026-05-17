@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { journalRepository } from './services/journalRepository';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
-import type { DraftAttachment, JournalDraft, JournalEntry } from './types';
+import type { DraftAttachment, JournalDraft, JournalEntry, JournalSearchMatch } from './types';
 
 const emptyDraft = (): JournalDraft => ({
   title: '',
@@ -67,6 +67,8 @@ function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<JournalDraft>(() => emptyDraft());
   const [query, setQuery] = useState('');
+  const [semanticQuery, setSemanticQuery] = useState('');
+  const [semanticMatches, setSemanticMatches] = useState<JournalSearchMatch[]>([]);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -76,11 +78,13 @@ function App() {
   const [isSendingMagicLink, setIsSendingMagicLink] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [isAnalyzingEntry, setIsAnalyzingEntry] = useState(false);
+  const [isSemanticSearching, setIsSemanticSearching] = useState(false);
   const [magicLinkCooldown, setMagicLinkCooldown] = useState(0);
   const [email, setEmail] = useState('');
   const [sessionEmail, setSessionEmail] = useState<string | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const hasInitializedSelectionRef = useRef(false);
 
   const selectedEntry = useMemo(
     () => entries.find((entry) => entry.id === selectedId) ?? null,
@@ -95,8 +99,39 @@ function App() {
     Boolean(selectedEntry) &&
     selectedEntry?.aiStatus !== 'processing' &&
     !isAnalyzingEntry;
+  const canSemanticSearch =
+    isSupabaseConfigured && Boolean(sessionEmail) && Boolean(semanticQuery.trim()) && !isSemanticSearching;
+
+  const semanticMatchById = useMemo(
+    () => new Map(semanticMatches.map((match) => [match.entryId, match])),
+    [semanticMatches],
+  );
 
   const filteredEntries = useMemo(() => {
+    if (semanticMatches.length > 0) {
+      const entryById = new Map(entries.map((entry) => [entry.id, entry]));
+      const rankedEntries = semanticMatches
+        .map((match) => entryById.get(match.entryId))
+        .filter((entry): entry is JournalEntry => Boolean(entry));
+
+      if (!query.trim()) return rankedEntries;
+
+      const normalizedNestedQuery = query.toLowerCase().trim();
+      return rankedEntries.filter((entry) =>
+        [
+          entry.title,
+          entry.contentMarkdown,
+          entry.mood,
+          entry.tags.join(' '),
+          entry.aiSummary ?? '',
+          entry.aiTags.join(' '),
+        ]
+          .join(' ')
+          .toLowerCase()
+          .includes(normalizedNestedQuery),
+      );
+    }
+
     const normalizedQuery = query.toLowerCase().trim();
     if (!normalizedQuery) return entries;
 
@@ -111,7 +146,7 @@ function App() {
         .toLowerCase();
       return searchable.includes(normalizedQuery);
     });
-  }, [entries, query]);
+  }, [entries, query, semanticMatches]);
 
   const loadEntries = useCallback(async () => {
     setIsLoading(true);
@@ -119,7 +154,8 @@ function App() {
     try {
       const nextEntries = await journalRepository.listEntries();
       setEntries(nextEntries);
-      if (!selectedId && nextEntries[0]) {
+      if (!hasInitializedSelectionRef.current && !selectedId && nextEntries[0]) {
+        hasInitializedSelectionRef.current = true;
         setSelectedId(nextEntries[0].id);
         setDraft(entryToDraft(nextEntries[0]));
       }
@@ -171,11 +207,17 @@ function App() {
   };
 
   const handleNewEntry = () => {
+    hasInitializedSelectionRef.current = true;
     setSelectedId(null);
     setDraft(emptyDraft());
     setIsConfirmingDelete(false);
     setStatus('');
     setError('');
+  };
+
+  const clearSemanticSearch = () => {
+    setSemanticMatches([]);
+    setSemanticQuery('');
   };
 
   const handleSave = async () => {
@@ -362,6 +404,32 @@ function App() {
     }
   };
 
+  const handleSemanticSearch = async () => {
+    if (!canSemanticSearch) return;
+
+    setError('');
+    setStatus('');
+    setIsSemanticSearching(true);
+
+    try {
+      const matches = await journalRepository.semanticSearch(semanticQuery.trim());
+      setSemanticMatches(matches);
+
+      if (matches.length === 0) {
+        setStatus('No semantic matches found. Analyze more entries to improve AI search coverage.');
+        return;
+      }
+
+      const firstMatchedEntry = entries.find((entry) => entry.id === matches[0].entryId);
+      if (firstMatchedEntry) handleSelectEntry(firstMatchedEntry);
+      setStatus(`Found ${matches.length} semantic ${matches.length === 1 ? 'match' : 'matches'}`);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Unable to run semantic search.');
+    } finally {
+      setIsSemanticSearching(false);
+    }
+  };
+
   const removeDraftAttachment = (id: string) => {
     setDraft((current) => {
       const attachment = current.attachments.find((item) => item.id === id);
@@ -461,6 +529,50 @@ function App() {
           />
         </div>
 
+        <section className="semantic-search-card">
+          <div>
+            <strong>AI search</strong>
+            <p>Find entries by meaning, not exact words.</p>
+          </div>
+          <div className="semantic-input-row">
+            <Sparkles size={17} />
+            <input
+              type="search"
+              value={semanticQuery}
+              onChange={(event) => setSemanticQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') void handleSemanticSearch();
+              }}
+              placeholder="When did I feel energized?"
+            />
+          </div>
+          <div className="semantic-actions">
+            <button
+              className="primary-button"
+              type="button"
+              onClick={handleSemanticSearch}
+              disabled={!canSemanticSearch}
+            >
+              <Sparkles size={17} />
+              {isSemanticSearching ? 'Searching' : 'Search'}
+            </button>
+            <button
+              className="ghost-button"
+              type="button"
+              onClick={clearSemanticSearch}
+              disabled={semanticMatches.length === 0 && !semanticQuery}
+            >
+              Clear
+            </button>
+          </div>
+          {semanticMatches.length > 0 ? (
+            <p className="semantic-result-count">{semanticMatches.length} ranked results active</p>
+          ) : null}
+          {!sessionEmail && isSupabaseConfigured ? (
+            <p className="semantic-result-count">Sign in before using AI search.</p>
+          ) : null}
+        </section>
+
         <div className="entry-list">
           {!isEditing ? (
             <div className="draft-card">
@@ -482,6 +594,11 @@ function App() {
                 {formatDate(entry.updatedAt)}
               </small>
               {entry.id === selectedId ? <strong className="entry-state">Editing</strong> : null}
+              {semanticMatchById.has(entry.id) ? (
+                <strong className="entry-state ai-match">
+                  {Math.round((semanticMatchById.get(entry.id)?.similarity ?? 0) * 100)}% match
+                </strong>
+              ) : null}
               <p>{entry.contentMarkdown.replace(/[#*_>`-]/g, '').slice(0, 110)}</p>
               <div className="tag-row">
                 {entry.tags.slice(0, 3).map((tag) => (

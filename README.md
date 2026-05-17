@@ -23,11 +23,13 @@ To enable invite-only auth, add allowed emails to `public.allowed_login_emails`,
 ## AI setup
 
 Phase 1 AI analysis runs through the Supabase Edge Function in `supabase/functions/process-entry-ai`.
+Semantic search runs through `supabase/functions/semantic-search`.
 
-Deploy the function and set its OpenAI secret:
+Deploy the functions and set the OpenAI secret:
 
 ```bash
 supabase functions deploy process-entry-ai
+supabase functions deploy semantic-search
 supabase secrets set OPENAI_API_KEY=your-openai-api-key
 ```
 

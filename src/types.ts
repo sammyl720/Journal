@@ -31,6 +31,13 @@ export interface JournalEntry {
   attachments: JournalAttachment[];
 }
 
+export interface JournalSearchMatch {
+  entryId: string;
+  title: string;
+  aiSummary?: string | null;
+  similarity: number;
+}
+
 export interface DraftAttachment {
   id: string;
   kind: AttachmentKind;
@@ -52,5 +59,6 @@ export interface JournalRepository {
   listEntries(): Promise<JournalEntry[]>;
   saveEntry(draft: JournalDraft): Promise<JournalEntry>;
   analyzeEntry(id: string): Promise<JournalEntry>;
+  semanticSearch(query: string): Promise<JournalSearchMatch[]>;
   deleteEntry(id: string): Promise<void>;
 }

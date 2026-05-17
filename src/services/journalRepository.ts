@@ -5,6 +5,7 @@ import type {
   JournalDraft,
   JournalEntry,
   JournalRepository,
+  JournalSearchMatch,
 } from '../types';
 
 type EntryRow = {
@@ -34,6 +35,13 @@ type AttachmentRow = {
   size_bytes: number | null;
   transcription: string | null;
   created_at: string;
+};
+
+type SearchMatchRow = {
+  id: string;
+  title: string;
+  ai_summary: string | null;
+  similarity: number;
 };
 
 const createId = () => crypto.randomUUID();
@@ -71,6 +79,13 @@ const mapAttachment = (row: AttachmentRow): JournalAttachment => ({
   sizeBytes: row.size_bytes ?? 0,
   createdAt: row.created_at,
   transcription: row.transcription,
+});
+
+const mapSearchMatch = (row: SearchMatchRow): JournalSearchMatch => ({
+  entryId: row.id,
+  title: row.title,
+  aiSummary: row.ai_summary,
+  similarity: row.similarity,
 });
 
 class MemoryJournalRepository implements JournalRepository {
@@ -152,6 +167,31 @@ class MemoryJournalRepository implements JournalRepository {
 
     this.#entries = this.#entries.map((item) => (item.id === id ? analyzedEntry : item));
     return analyzedEntry;
+  }
+
+  async semanticSearch(query: string) {
+    const normalizedQuery = query.toLowerCase().trim();
+    if (!normalizedQuery) return [];
+
+    return this.#entries
+      .filter((entry) =>
+        [
+          entry.title,
+          entry.contentMarkdown,
+          entry.aiSummary ?? '',
+          entry.tags.join(' '),
+          entry.aiTags.join(' '),
+        ]
+          .join(' ')
+          .toLowerCase()
+          .includes(normalizedQuery),
+      )
+      .map((entry) => ({
+        entryId: entry.id,
+        title: entry.title,
+        aiSummary: entry.aiSummary,
+        similarity: 0.75,
+      }));
   }
 }
 
@@ -279,6 +319,19 @@ class SupabaseJournalRepository implements JournalRepository {
     if (!data?.entry) throw new Error('AI analysis did not return an updated entry.');
 
     return mapEntry(data.entry as EntryRow);
+  }
+
+  async semanticSearch(query: string) {
+    if (!supabase) throw new Error('Supabase is not configured.');
+
+    const { data, error } = await supabase.functions.invoke('semantic-search', {
+      body: { query, match_count: 12 },
+    });
+
+    if (error) throw new Error(`Semantic search failed: ${error.message}`);
+    if (!Array.isArray(data?.matches)) return [];
+
+    return data.matches.map((row: SearchMatchRow) => mapSearchMatch(row));
   }
 
   async #uploadAttachment(entryId: string, userId: string, attachment: DraftAttachment) {
