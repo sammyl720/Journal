@@ -1,0 +1,487 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import {
+  Bot,
+  CalendarDays,
+  Headphones,
+  ImagePlus,
+  Mic,
+  PanelLeft,
+  Save,
+  Search,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import { journalRepository } from './services/journalRepository';
+import { isSupabaseConfigured, supabase } from './lib/supabase';
+import type { DraftAttachment, JournalDraft, JournalEntry } from './types';
+
+const emptyDraft = (): JournalDraft => ({
+  title: '',
+  contentMarkdown: '',
+  mood: '',
+  tags: [],
+  attachments: [],
+});
+
+const entryToDraft = (entry: JournalEntry): JournalDraft => ({
+  id: entry.id,
+  title: entry.title,
+  contentMarkdown: entry.contentMarkdown,
+  mood: entry.mood,
+  tags: entry.tags,
+  attachments: [],
+});
+
+const formatDate = (value: string) =>
+  new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(value));
+
+const parseTags = (value: string) =>
+  value
+    .split(',')
+    .map((tag) => tag.trim())
+    .filter(Boolean);
+
+const fileToDraftAttachment = (file: File, kind: DraftAttachment['kind']): DraftAttachment => ({
+  id: crypto.randomUUID(),
+  kind,
+  file,
+  url: URL.createObjectURL(file),
+});
+
+function App() {
+  const [entries, setEntries] = useState<JournalEntry[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<JournalDraft>(() => emptyDraft());
+  const [query, setQuery] = useState('');
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isRecording, setIsRecording] = useState(false);
+  const [email, setEmail] = useState('');
+  const [sessionEmail, setSessionEmail] = useState<string | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+
+  const selectedEntry = useMemo(
+    () => entries.find((entry) => entry.id === selectedId) ?? null,
+    [entries, selectedId],
+  );
+
+  const filteredEntries = useMemo(() => {
+    const normalizedQuery = query.toLowerCase().trim();
+    if (!normalizedQuery) return entries;
+
+    return entries.filter((entry) => {
+      const searchable = [
+        entry.title,
+        entry.contentMarkdown,
+        entry.mood,
+        entry.tags.join(' '),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return searchable.includes(normalizedQuery);
+    });
+  }, [entries, query]);
+
+  const loadEntries = useCallback(async () => {
+    setIsLoading(true);
+    setError('');
+    try {
+      const nextEntries = await journalRepository.listEntries();
+      setEntries(nextEntries);
+      if (!selectedId && nextEntries[0]) {
+        setSelectedId(nextEntries[0].id);
+        setDraft(entryToDraft(nextEntries[0]));
+      }
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Unable to load entries.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [selectedId]);
+
+  useEffect(() => {
+    void loadEntries();
+    if (!supabase) return;
+
+    supabase.auth.getUser().then(({ data }) => {
+      setSessionEmail(data.user?.email ?? null);
+    });
+
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      setSessionEmail(session?.user.email ?? null);
+      void loadEntries();
+    });
+
+    return () => data.subscription.unsubscribe();
+  }, [loadEntries]);
+
+  useEffect(() => {
+    return () => {
+      draft.attachments.forEach((attachment) => URL.revokeObjectURL(attachment.url));
+    };
+  }, [draft.attachments]);
+
+  const handleSelectEntry = (entry: JournalEntry) => {
+    setSelectedId(entry.id);
+    setDraft(entryToDraft(entry));
+    setStatus('');
+    setError('');
+  };
+
+  const handleNewEntry = () => {
+    setSelectedId(null);
+    setDraft(emptyDraft());
+    setStatus('');
+    setError('');
+  };
+
+  const handleSave = async () => {
+    if (!draft.title.trim() || !draft.contentMarkdown.trim()) {
+      setError('Add a title and journal text before saving.');
+      return;
+    }
+
+    setIsSaving(true);
+    setError('');
+    setStatus('');
+    try {
+      const saved = await journalRepository.saveEntry({
+        ...draft,
+        title: draft.title.trim(),
+        mood: draft.mood.trim(),
+      });
+      setEntries((current) => {
+        const withoutSaved = current.filter((entry) => entry.id !== saved.id);
+        return [saved, ...withoutSaved].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      });
+      setSelectedId(saved.id);
+      setDraft(entryToDraft(saved));
+      setStatus('Saved');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Unable to save entry.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!selectedId) return;
+    setError('');
+    try {
+      await journalRepository.deleteEntry(selectedId);
+      const nextEntries = entries.filter((entry) => entry.id !== selectedId);
+      setEntries(nextEntries);
+      const nextSelected = nextEntries[0] ?? null;
+      setSelectedId(nextSelected?.id ?? null);
+      setDraft(nextSelected ? entryToDraft(nextSelected) : emptyDraft());
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Unable to delete entry.');
+    }
+  };
+
+  const handleImageFiles = (files: FileList | null) => {
+    if (!files) return;
+    const attachments = Array.from(files)
+      .filter((file) => file.type.startsWith('image/'))
+      .map((file) => fileToDraftAttachment(file, 'image'));
+    setDraft((current) => ({
+      ...current,
+      attachments: [...current.attachments, ...attachments],
+    }));
+  };
+
+  const toggleRecording = async () => {
+    if (isRecording) {
+      recorderRef.current?.stop();
+      return;
+    }
+
+    setError('');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      chunksRef.current = [];
+      const recorder = new MediaRecorder(stream);
+      recorderRef.current = recorder;
+
+      recorder.addEventListener('dataavailable', (event) => {
+        if (event.data.size > 0) chunksRef.current.push(event.data);
+      });
+
+      recorder.addEventListener('stop', () => {
+        const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+        const file = new File([blob], `voice-note-${Date.now()}.webm`, { type: 'audio/webm' });
+        stream.getTracks().forEach((track) => track.stop());
+        setDraft((current) => ({
+          ...current,
+          attachments: [...current.attachments, fileToDraftAttachment(file, 'audio')],
+        }));
+        setIsRecording(false);
+      });
+
+      recorder.start();
+      setIsRecording(true);
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : 'Microphone access is required to record a voice note.',
+      );
+    }
+  };
+
+  const handleMagicLink = async () => {
+    if (!supabase || !email.trim()) return;
+    setError('');
+    setStatus('');
+    const { error: signInError } = await supabase.auth.signInWithOtp({
+      email: email.trim(),
+      options: { emailRedirectTo: window.location.origin },
+    });
+    if (signInError) setError(signInError.message);
+    else setStatus('Check your email for a sign-in link.');
+  };
+
+  const removeDraftAttachment = (id: string) => {
+    setDraft((current) => {
+      const attachment = current.attachments.find((item) => item.id === id);
+      if (attachment) URL.revokeObjectURL(attachment.url);
+      return {
+        ...current,
+        attachments: current.attachments.filter((item) => item.id !== id),
+      };
+    });
+  };
+
+  return (
+    <main className="app-shell">
+      <aside className="sidebar">
+        <div className="brand-row">
+          <div>
+            <h1>Journal</h1>
+            <p>{journalRepository.isConfigured ? 'Supabase connected' : 'Local demo mode'}</p>
+          </div>
+          <button className="icon-button" type="button" onClick={handleNewEntry} aria-label="New entry">
+            <PanelLeft size={19} />
+          </button>
+        </div>
+
+        <div className="search-box">
+          <Search size={17} />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search entries"
+          />
+        </div>
+
+        <div className="entry-list">
+          {isLoading ? <p className="muted">Loading entries...</p> : null}
+          {filteredEntries.map((entry) => (
+            <button
+              className={`entry-card ${entry.id === selectedId ? 'active' : ''}`}
+              type="button"
+              key={entry.id}
+              onClick={() => handleSelectEntry(entry)}
+            >
+              <span>{entry.title}</span>
+              <small>
+                <CalendarDays size={13} />
+                {formatDate(entry.updatedAt)}
+              </small>
+              <p>{entry.contentMarkdown.replace(/[#*_>`-]/g, '').slice(0, 110)}</p>
+              <div className="tag-row">
+                {entry.tags.slice(0, 3).map((tag) => (
+                  <em key={tag}>{tag}</em>
+                ))}
+              </div>
+            </button>
+          ))}
+          {!isLoading && filteredEntries.length === 0 ? (
+            <p className="muted">No entries match this search.</p>
+          ) : null}
+        </div>
+      </aside>
+
+      <section className="workspace">
+        <header className="topbar">
+          <div>
+            <span className="eyebrow">Markdown journal</span>
+            <h2>{draft.id ? 'Edit entry' : 'New entry'}</h2>
+          </div>
+          <div className="topbar-actions">
+            <button className="ghost-button" type="button" onClick={handleDelete} disabled={!selectedId}>
+              <Trash2 size={17} />
+              Delete
+            </button>
+            <button className="primary-button" type="button" onClick={handleSave} disabled={isSaving}>
+              <Save size={17} />
+              {isSaving ? 'Saving' : 'Save'}
+            </button>
+          </div>
+        </header>
+
+        {error ? <div className="notice error">{error}</div> : null}
+        {status ? <div className="notice">{status}</div> : null}
+
+        {!isSupabaseConfigured ? (
+          <div className="notice">
+            Add Supabase environment variables to persist entries, uploads, and future AI metadata.
+          </div>
+        ) : null}
+
+        {isSupabaseConfigured && !sessionEmail ? (
+          <div className="auth-strip">
+            <input
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="Email for Supabase magic link"
+            />
+            <button type="button" className="ghost-button" onClick={handleMagicLink}>
+              Sign in
+            </button>
+          </div>
+        ) : null}
+
+        <div className="editor-grid">
+          <section className="editor-panel">
+            <input
+              className="title-input"
+              value={draft.title}
+              onChange={(event) => setDraft((current) => ({ ...current, title: event.target.value }))}
+              placeholder="Entry title"
+            />
+            <div className="meta-row">
+              <input
+                value={draft.mood}
+                onChange={(event) => setDraft((current) => ({ ...current, mood: event.target.value }))}
+                placeholder="Mood"
+              />
+              <input
+                value={draft.tags.join(', ')}
+                onChange={(event) =>
+                  setDraft((current) => ({ ...current, tags: parseTags(event.target.value) }))
+                }
+                placeholder="Tags separated by commas"
+              />
+            </div>
+            <textarea
+              value={draft.contentMarkdown}
+              onChange={(event) =>
+                setDraft((current) => ({ ...current, contentMarkdown: event.target.value }))
+              }
+              placeholder="Write with Markdown..."
+              spellCheck
+            />
+            <div className="attachment-toolbar">
+              <label className="tool-button">
+                <ImagePlus size={18} />
+                Images
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={(event) => handleImageFiles(event.target.files)}
+                />
+              </label>
+              <button
+                className={`tool-button ${isRecording ? 'recording' : ''}`}
+                type="button"
+                onClick={toggleRecording}
+              >
+                <Mic size={18} />
+                {isRecording ? 'Stop' : 'Voice note'}
+              </button>
+            </div>
+          </section>
+
+          <section className="preview-panel">
+            <div className="preview-header">
+              <span>Preview</span>
+              {draft.mood ? <strong>{draft.mood}</strong> : null}
+            </div>
+            <article className="markdown-body">
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                {draft.contentMarkdown || '_Start writing to preview your entry._'}
+              </ReactMarkdown>
+            </article>
+          </section>
+        </div>
+
+        <section className="media-section">
+          <div className="section-heading">
+            <h3>Media</h3>
+            <p>Images and voice notes are attached to the saved entry.</p>
+          </div>
+          <div className="media-grid">
+            {selectedEntry?.attachments.map((attachment) => (
+              <div className="media-card" key={attachment.id}>
+                {attachment.kind === 'image' ? (
+                  <img src={attachment.url} alt={attachment.fileName} />
+                ) : (
+                  <div className="audio-card">
+                    <Headphones size={28} />
+                    <audio src={attachment.url} controls />
+                  </div>
+                )}
+                <span>{attachment.fileName}</span>
+              </div>
+            ))}
+            {draft.attachments.map((attachment) => (
+              <div className="media-card draft-media" key={attachment.id}>
+                <button
+                  className="remove-media"
+                  type="button"
+                  onClick={() => removeDraftAttachment(attachment.id)}
+                  aria-label={`Remove ${attachment.file.name}`}
+                >
+                  <Trash2 size={14} />
+                </button>
+                {attachment.kind === 'image' ? (
+                  <img src={attachment.url} alt={attachment.file.name} />
+                ) : (
+                  <div className="audio-card">
+                    <Headphones size={28} />
+                    <audio src={attachment.url} controls />
+                  </div>
+                )}
+                <span>{attachment.file.name}</span>
+              </div>
+            ))}
+            {!selectedEntry?.attachments.length && !draft.attachments.length ? (
+              <p className="muted">No media attached yet.</p>
+            ) : null}
+          </div>
+        </section>
+      </section>
+
+      <aside className="ai-panel">
+        <div className="ai-icon">
+          <Bot size={22} />
+        </div>
+        <h3>AI-ready</h3>
+        <p>
+          Entries include summary and embedding fields in Supabase so semantic search, chat, and
+          timeline insights can be added without changing the core journal model.
+        </p>
+        <button className="ai-query" type="button" disabled>
+          <Sparkles size={17} />
+          Query entries
+        </button>
+      </aside>
+    </main>
+  );
+}
+
+export default App;
