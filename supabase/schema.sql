@@ -41,34 +41,81 @@ create index if not exists journal_entries_embedding_idx
 alter table journal_entries enable row level security;
 alter table journal_attachments enable row level security;
 
+drop policy if exists "Users can read own entries" on journal_entries;
 create policy "Users can read own entries"
   on journal_entries for select
   using (auth.uid() = user_id);
 
+drop policy if exists "Users can insert own entries" on journal_entries;
 create policy "Users can insert own entries"
   on journal_entries for insert
   with check (auth.uid() = user_id);
 
+drop policy if exists "Users can update own entries" on journal_entries;
 create policy "Users can update own entries"
   on journal_entries for update
   using (auth.uid() = user_id)
   with check (auth.uid() = user_id);
 
+drop policy if exists "Users can delete own entries" on journal_entries;
 create policy "Users can delete own entries"
   on journal_entries for delete
   using (auth.uid() = user_id);
 
+drop policy if exists "Users can read own attachments" on journal_attachments;
 create policy "Users can read own attachments"
   on journal_attachments for select
   using (auth.uid() = user_id);
 
+drop policy if exists "Users can insert own attachments" on journal_attachments;
 create policy "Users can insert own attachments"
   on journal_attachments for insert
   with check (auth.uid() = user_id);
 
+drop policy if exists "Users can delete own attachments" on journal_attachments;
 create policy "Users can delete own attachments"
   on journal_attachments for delete
   using (auth.uid() = user_id);
+
+insert into storage.buckets (id, name, public)
+values ('journal-attachments', 'journal-attachments', true)
+on conflict (id) do update set public = true;
+
+drop policy if exists "Users can read own journal files" on storage.objects;
+create policy "Users can read own journal files"
+  on storage.objects for select
+  using (
+    bucket_id = 'journal-attachments'
+    and auth.uid()::text = (storage.foldername(name))[1]
+  );
+
+drop policy if exists "Users can upload own journal files" on storage.objects;
+create policy "Users can upload own journal files"
+  on storage.objects for insert
+  with check (
+    bucket_id = 'journal-attachments'
+    and auth.uid()::text = (storage.foldername(name))[1]
+  );
+
+drop policy if exists "Users can update own journal files" on storage.objects;
+create policy "Users can update own journal files"
+  on storage.objects for update
+  using (
+    bucket_id = 'journal-attachments'
+    and auth.uid()::text = (storage.foldername(name))[1]
+  )
+  with check (
+    bucket_id = 'journal-attachments'
+    and auth.uid()::text = (storage.foldername(name))[1]
+  );
+
+drop policy if exists "Users can delete own journal files" on storage.objects;
+create policy "Users can delete own journal files"
+  on storage.objects for delete
+  using (
+    bucket_id = 'journal-attachments'
+    and auth.uid()::text = (storage.foldername(name))[1]
+  );
 
 create or replace function match_journal_entries(
   query_embedding vector(1536),

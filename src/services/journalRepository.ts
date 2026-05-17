@@ -136,7 +136,7 @@ class SupabaseJournalRepository implements JournalRepository {
       .select('id,title,content_markdown,mood,tags,created_at,updated_at,ai_summary')
       .order('updated_at', { ascending: false });
 
-    if (entriesError) throw entriesError;
+    if (entriesError) throw new Error(`Unable to load journal entries: ${entriesError.message}`);
 
     const ids = entries.map((entry) => entry.id);
     const { data: attachments, error: attachmentsError } = await supabase
@@ -144,7 +144,9 @@ class SupabaseJournalRepository implements JournalRepository {
       .select('id,entry_id,kind,file_name,public_url,mime_type,size_bytes,transcription,created_at')
       .in('entry_id', ids.length > 0 ? ids : ['00000000-0000-0000-0000-000000000000']);
 
-    if (attachmentsError) throw attachmentsError;
+    if (attachmentsError) {
+      throw new Error(`Unable to load journal attachments: ${attachmentsError.message}`);
+    }
 
     const attachmentsByEntry = new Map<string, JournalAttachment[]>();
     for (const row of attachments ?? []) {
@@ -166,7 +168,7 @@ class SupabaseJournalRepository implements JournalRepository {
       error: userError,
     } = await supabase.auth.getUser();
 
-    if (userError) throw userError;
+    if (userError) throw new Error(`Unable to verify signed-in user: ${userError.message}`);
     if (!user) throw new Error('Sign in is required before saving entries to Supabase.');
 
     const payload: {
@@ -194,7 +196,7 @@ class SupabaseJournalRepository implements JournalRepository {
       .select('id,title,content_markdown,mood,tags,created_at,updated_at,ai_summary')
       .single();
 
-    if (entryError) throw entryError;
+    if (entryError) throw new Error(`Entry save failed: ${entryError.message}`);
 
     await Promise.all(
       draft.attachments.map((attachment) => this.#uploadAttachment(entryRow.id, user.id, attachment)),
@@ -205,7 +207,9 @@ class SupabaseJournalRepository implements JournalRepository {
       .select('id,entry_id,kind,file_name,public_url,mime_type,size_bytes,transcription,created_at')
       .eq('entry_id', entryRow.id);
 
-    if (attachmentError) throw attachmentError;
+    if (attachmentError) {
+      throw new Error(`Attachment refresh failed: ${attachmentError.message}`);
+    }
 
     return mapEntry(
       entryRow as EntryRow,
@@ -216,7 +220,7 @@ class SupabaseJournalRepository implements JournalRepository {
   async deleteEntry(id: string) {
     if (!supabase) return;
     const { error } = await supabase.from('journal_entries').delete().eq('id', id);
-    if (error) throw error;
+    if (error) throw new Error(`Entry delete failed: ${error.message}`);
   }
 
   async #uploadAttachment(entryId: string, userId: string, attachment: DraftAttachment) {
@@ -227,7 +231,7 @@ class SupabaseJournalRepository implements JournalRepository {
       .from(ATTACHMENT_BUCKET)
       .upload(storagePath, attachment.file, { upsert: true });
 
-    if (uploadError) throw uploadError;
+    if (uploadError) throw new Error(`Attachment upload failed: ${uploadError.message}`);
 
     const { data: urlData } = supabase.storage
       .from(ATTACHMENT_BUCKET)
@@ -248,7 +252,7 @@ class SupabaseJournalRepository implements JournalRepository {
       .select('id,entry_id,kind,file_name,public_url,mime_type,size_bytes,transcription,created_at')
       .single();
 
-    if (error) throw error;
+    if (error) throw new Error(`Attachment metadata save failed: ${error.message}`);
     return mapAttachment(data as AttachmentRow);
   }
 }
