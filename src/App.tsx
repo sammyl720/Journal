@@ -7,6 +7,7 @@ import {
   FilePlus,
   Headphones,
   ImagePlus,
+  Images,
   LogOut,
   Mail,
   Mic,
@@ -17,6 +18,7 @@ import {
   Sparkles,
   Trash2,
   UserRound,
+  X,
 } from 'lucide-react';
 import { journalRepository } from './services/journalRepository';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
@@ -79,6 +81,7 @@ function App() {
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [isAnalyzingEntry, setIsAnalyzingEntry] = useState(false);
   const [isSemanticSearching, setIsSemanticSearching] = useState(false);
+  const [activeDrawer, setActiveDrawer] = useState<'account' | 'search' | 'media' | 'ai' | null>(null);
   const [magicLinkCooldown, setMagicLinkCooldown] = useState(0);
   const [email, setEmail] = useState('');
   const [sessionEmail, setSessionEmail] = useState<string | null>(null);
@@ -202,6 +205,7 @@ function App() {
     setSelectedId(entry.id);
     setDraft(entryToDraft(entry));
     setIsConfirmingDelete(false);
+    setActiveDrawer(null);
     setStatus('');
     setError('');
   };
@@ -211,6 +215,7 @@ function App() {
     setSelectedId(null);
     setDraft(emptyDraft());
     setIsConfirmingDelete(false);
+    setActiveDrawer(null);
     setStatus('');
     setError('');
   };
@@ -357,6 +362,7 @@ function App() {
       setEntries([]);
       setSelectedId(null);
       setDraft(emptyDraft());
+      setActiveDrawer(null);
       setStatus('Signed out');
     } finally {
       setIsSigningOut(false);
@@ -455,69 +461,26 @@ function App() {
           </button>
         </div>
 
-        <section className={`auth-card ${sessionEmail ? 'signed-in' : ''}`}>
-          <div className="auth-card-header">
-            <div className="auth-avatar">
-              {sessionEmail ? <UserRound size={20} /> : <ShieldCheck size={20} />}
-            </div>
-            <div>
-              <strong>{sessionEmail ? 'Signed in' : 'Sign in'}</strong>
-              <p>
-                {sessionEmail
-                  ? sessionEmail
-                  : journalRepository.isConfigured
-                    ? 'Use an allowed email to unlock syncing.'
-                    : 'Local mode keeps data in this browser.'}
-              </p>
-            </div>
-          </div>
-
-          {isSupabaseConfigured ? (
-            sessionEmail ? (
-              <button
-                className="auth-action"
-                type="button"
-                onClick={handleSignOut}
-                disabled={isSigningOut}
-              >
-                <LogOut size={17} />
-                {isSigningOut ? 'Signing out' : 'Log out'}
-              </button>
-            ) : (
-              <div className="login-form">
-                <label htmlFor="login-email">Email</label>
-                <div className="login-input-row">
-                  <Mail size={17} />
-                  <input
-                    id="login-email"
-                    type="email"
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                    placeholder="you@example.com"
-                  />
-                </div>
-                <button
-                  className="primary-button"
-                  type="button"
-                  onClick={handleMagicLink}
-                  disabled={!canSendMagicLink}
-                >
-                  <Mail size={17} />
-                  {isSendingMagicLink
-                    ? 'Sending'
-                    : magicLinkCooldown > 0
-                      ? `Retry in ${magicLinkCooldown}s`
-                      : 'Send magic link'}
-                </button>
-                <p className="login-hint">
-                  Magic links can only be requested about once per minute for the same email.
-                </p>
-              </div>
-            )
-          ) : (
-            <div className="auth-footnote">Add Supabase environment variables to enable login.</div>
-          )}
-        </section>
+        <div className="sidebar-quick-actions">
+          <button className="drawer-launch" type="button" onClick={() => setActiveDrawer('account')}>
+            {sessionEmail ? <UserRound size={18} /> : <ShieldCheck size={18} />}
+            <span>
+              <strong>{sessionEmail ? 'Account' : 'Sign in'}</strong>
+              <small>{sessionEmail ?? 'Sync settings'}</small>
+            </span>
+          </button>
+          <button className="drawer-launch" type="button" onClick={() => setActiveDrawer('search')}>
+            <Sparkles size={18} />
+            <span>
+              <strong>AI search</strong>
+              <small>
+                {semanticMatches.length > 0
+                  ? `${semanticMatches.length} ranked results`
+                  : 'Semantic lookup'}
+              </small>
+            </span>
+          </button>
+        </div>
 
         <div className="search-box">
           <Search size={17} />
@@ -528,50 +491,6 @@ function App() {
             placeholder="Search entries"
           />
         </div>
-
-        <section className="semantic-search-card">
-          <div>
-            <strong>AI search</strong>
-            <p>Find entries by meaning, not exact words.</p>
-          </div>
-          <div className="semantic-input-row">
-            <Sparkles size={17} />
-            <input
-              type="search"
-              value={semanticQuery}
-              onChange={(event) => setSemanticQuery(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') void handleSemanticSearch();
-              }}
-              placeholder="When did I feel energized?"
-            />
-          </div>
-          <div className="semantic-actions">
-            <button
-              className="primary-button"
-              type="button"
-              onClick={handleSemanticSearch}
-              disabled={!canSemanticSearch}
-            >
-              <Sparkles size={17} />
-              {isSemanticSearching ? 'Searching' : 'Search'}
-            </button>
-            <button
-              className="ghost-button"
-              type="button"
-              onClick={clearSemanticSearch}
-              disabled={semanticMatches.length === 0 && !semanticQuery}
-            >
-              Clear
-            </button>
-          </div>
-          {semanticMatches.length > 0 ? (
-            <p className="semantic-result-count">{semanticMatches.length} ranked results active</p>
-          ) : null}
-          {!sessionEmail && isSupabaseConfigured ? (
-            <p className="semantic-result-count">Sign in before using AI search.</p>
-          ) : null}
-        </section>
 
         <div className="entry-list">
           {!isEditing ? (
@@ -620,6 +539,14 @@ function App() {
             <h2>{isEditing ? selectedEntry?.title || 'Edit entry' : 'New journal entry'}</h2>
           </div>
           <div className="topbar-actions">
+            <button className="ghost-button" type="button" onClick={() => setActiveDrawer('media')}>
+              <Images size={17} />
+              Media
+            </button>
+            <button className="ghost-button" type="button" onClick={() => setActiveDrawer('ai')}>
+              <Bot size={17} />
+              AI
+            </button>
             <button
               className="ghost-button"
               type="button"
@@ -748,79 +675,262 @@ function App() {
             </article>
           </section>
         </div>
-
-        <section className="media-section">
-          <div className="section-heading">
-            <h3>Media</h3>
-            <p>Images and voice notes are attached to the saved entry.</p>
-          </div>
-          <div className="media-grid">
-            {selectedEntry?.attachments.map((attachment) => (
-              <div className="media-card" key={attachment.id}>
-                {attachment.kind === 'image' ? (
-                  <img src={attachment.url} alt={attachment.fileName} />
-                ) : (
-                  <div className="audio-card">
-                    <Headphones size={28} />
-                    <audio src={attachment.url} controls />
-                  </div>
-                )}
-                <span>{attachment.fileName}</span>
-              </div>
-            ))}
-            {draft.attachments.map((attachment) => (
-              <div className="media-card draft-media" key={attachment.id}>
-                <button
-                  className="remove-media"
-                  type="button"
-                  onClick={() => removeDraftAttachment(attachment.id)}
-                  aria-label={`Remove ${attachment.file.name}`}
-                >
-                  <Trash2 size={14} />
-                </button>
-                {attachment.kind === 'image' ? (
-                  <img src={attachment.url} alt={attachment.file.name} />
-                ) : (
-                  <div className="audio-card">
-                    <Headphones size={28} />
-                    <audio src={attachment.url} controls />
-                  </div>
-                )}
-                <span>{attachment.file.name}</span>
-              </div>
-            ))}
-            {!selectedEntry?.attachments.length && !draft.attachments.length ? (
-              <p className="muted">No media attached yet.</p>
-            ) : null}
-          </div>
-        </section>
       </section>
 
-      <aside className="ai-panel">
-        <div className="ai-icon">
-          <Bot size={22} />
+      {activeDrawer ? (
+        <div className="drawer-backdrop" role="presentation" onMouseDown={() => setActiveDrawer(null)}>
+          <aside
+            className={`utility-drawer ${activeDrawer === 'media' ? 'wide' : ''}`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`${activeDrawer}-drawer-title`}
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <div className="drawer-header">
+              <div>
+                <span className="eyebrow">
+                  {activeDrawer === 'account'
+                    ? 'Account'
+                    : activeDrawer === 'search'
+                      ? 'AI search'
+                      : activeDrawer === 'media'
+                        ? 'Media'
+                        : 'Entry intelligence'}
+                </span>
+                <h2 id={`${activeDrawer}-drawer-title`}>
+                  {activeDrawer === 'account'
+                    ? sessionEmail
+                      ? 'Signed in'
+                      : 'Sign in'
+                    : activeDrawer === 'search'
+                      ? 'Semantic search'
+                      : activeDrawer === 'media'
+                        ? 'Attachments'
+                        : 'Analyze entry'}
+                </h2>
+              </div>
+              <button
+                className="icon-button"
+                type="button"
+                onClick={() => setActiveDrawer(null)}
+                aria-label="Close drawer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {activeDrawer === 'account' ? (
+              <section className={`auth-card drawer-card ${sessionEmail ? 'signed-in' : ''}`}>
+                <div className="auth-card-header">
+                  <div className="auth-avatar">
+                    {sessionEmail ? <UserRound size={20} /> : <ShieldCheck size={20} />}
+                  </div>
+                  <div>
+                    <strong>{sessionEmail ? 'Signed in' : 'Sign in'}</strong>
+                    <p>
+                      {sessionEmail
+                        ? sessionEmail
+                        : journalRepository.isConfigured
+                          ? 'Use an allowed email to unlock syncing.'
+                          : 'Local mode keeps data in this browser.'}
+                    </p>
+                  </div>
+                </div>
+
+                {isSupabaseConfigured ? (
+                  sessionEmail ? (
+                    <button
+                      className="auth-action"
+                      type="button"
+                      onClick={handleSignOut}
+                      disabled={isSigningOut}
+                    >
+                      <LogOut size={17} />
+                      {isSigningOut ? 'Signing out' : 'Log out'}
+                    </button>
+                  ) : (
+                    <div className="login-form">
+                      <label htmlFor="login-email">Email</label>
+                      <div className="login-input-row">
+                        <Mail size={17} />
+                        <input
+                          id="login-email"
+                          type="email"
+                          value={email}
+                          onChange={(event) => setEmail(event.target.value)}
+                          placeholder="you@example.com"
+                        />
+                      </div>
+                      <button
+                        className="primary-button"
+                        type="button"
+                        onClick={handleMagicLink}
+                        disabled={!canSendMagicLink}
+                      >
+                        <Mail size={17} />
+                        {isSendingMagicLink
+                          ? 'Sending'
+                          : magicLinkCooldown > 0
+                            ? `Retry in ${magicLinkCooldown}s`
+                            : 'Send magic link'}
+                      </button>
+                      <p className="login-hint">
+                        Magic links can only be requested about once per minute for the same email.
+                      </p>
+                    </div>
+                  )
+                ) : (
+                  <div className="auth-footnote">Add Supabase environment variables to enable login.</div>
+                )}
+              </section>
+            ) : null}
+
+            {activeDrawer === 'search' ? (
+              <section className="semantic-search-card drawer-card">
+                <div>
+                  <strong>AI search</strong>
+                  <p>Find entries by meaning, not exact words.</p>
+                </div>
+                <div className="semantic-input-row">
+                  <Sparkles size={17} />
+                  <input
+                    type="search"
+                    value={semanticQuery}
+                    onChange={(event) => setSemanticQuery(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') void handleSemanticSearch();
+                    }}
+                    placeholder="When did I feel energized?"
+                  />
+                </div>
+                <div className="semantic-actions">
+                  <button
+                    className="primary-button"
+                    type="button"
+                    onClick={handleSemanticSearch}
+                    disabled={!canSemanticSearch}
+                  >
+                    <Sparkles size={17} />
+                    {isSemanticSearching ? 'Searching' : 'Search'}
+                  </button>
+                  <button
+                    className="ghost-button"
+                    type="button"
+                    onClick={clearSemanticSearch}
+                    disabled={semanticMatches.length === 0 && !semanticQuery}
+                  >
+                    Clear
+                  </button>
+                </div>
+                {semanticMatches.length > 0 ? (
+                  <p className="semantic-result-count">{semanticMatches.length} ranked results active</p>
+                ) : null}
+                {!sessionEmail && isSupabaseConfigured ? (
+                  <p className="semantic-result-count">Sign in before using AI search.</p>
+                ) : null}
+              </section>
+            ) : null}
+
+            {activeDrawer === 'media' ? (
+              <section className="media-section drawer-card">
+                <div className="section-heading">
+                  <h3>Media</h3>
+                  <p>Images and voice notes are attached to the saved entry.</p>
+                </div>
+                <div className="attachment-toolbar drawer-toolbar">
+                  <label className="tool-button">
+                    <ImagePlus size={18} />
+                    Images
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      onChange={(event) => handleImageFiles(event.target.files)}
+                    />
+                  </label>
+                  <button
+                    className={`tool-button ${isRecording ? 'recording' : ''}`}
+                    type="button"
+                    onClick={toggleRecording}
+                  >
+                    <Mic size={18} />
+                    {isRecording ? 'Stop' : 'Voice note'}
+                  </button>
+                </div>
+                <div className="media-grid">
+                  {selectedEntry?.attachments.map((attachment) => (
+                    <div className="media-card" key={attachment.id}>
+                      {attachment.kind === 'image' ? (
+                        <img src={attachment.url} alt={attachment.fileName} />
+                      ) : (
+                        <div className="audio-card">
+                          <Headphones size={28} />
+                          <audio src={attachment.url} controls />
+                        </div>
+                      )}
+                      <span>{attachment.fileName}</span>
+                    </div>
+                  ))}
+                  {draft.attachments.map((attachment) => (
+                    <div className="media-card draft-media" key={attachment.id}>
+                      <button
+                        className="remove-media"
+                        type="button"
+                        onClick={() => removeDraftAttachment(attachment.id)}
+                        aria-label={`Remove ${attachment.file.name}`}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                      {attachment.kind === 'image' ? (
+                        <img src={attachment.url} alt={attachment.file.name} />
+                      ) : (
+                        <div className="audio-card">
+                          <Headphones size={28} />
+                          <audio src={attachment.url} controls />
+                        </div>
+                      )}
+                      <span>{attachment.file.name}</span>
+                    </div>
+                  ))}
+                  {!selectedEntry?.attachments.length && !draft.attachments.length ? (
+                    <p className="muted">No media attached yet.</p>
+                  ) : null}
+                </div>
+              </section>
+            ) : null}
+
+            {activeDrawer === 'ai' ? (
+              <aside className="ai-panel drawer-card">
+                <div className="ai-icon">
+                  <Bot size={22} />
+                </div>
+                <h3>Entry intelligence</h3>
+                <p>
+                  Generate a summary, suggested tags, detected mood, and a search embedding for the
+                  selected entry.
+                </p>
+                <div className={`ai-status-pill ${selectedEntry?.aiStatus ?? 'idle'}`}>
+                  {selectedEntry?.aiStatus ?? 'idle'}
+                </div>
+                <button
+                  className="ai-query"
+                  type="button"
+                  onClick={handleAnalyzeEntry}
+                  disabled={!canAnalyzeEntry}
+                >
+                  <Sparkles size={17} />
+                  {isAnalyzingEntry || selectedEntry?.aiStatus === 'processing'
+                    ? 'Analyzing'
+                    : 'Analyze entry'}
+                </button>
+                {!sessionEmail && isSupabaseConfigured ? (
+                  <p className="ai-panel-note">Sign in before running AI analysis.</p>
+                ) : null}
+              </aside>
+            ) : null}
+          </aside>
         </div>
-        <h3>Entry intelligence</h3>
-        <p>
-          Generate a summary, suggested tags, detected mood, and a search embedding for the selected
-          entry.
-        </p>
-        <div className={`ai-status-pill ${selectedEntry?.aiStatus ?? 'idle'}`}>
-          {selectedEntry?.aiStatus ?? 'idle'}
-        </div>
-        <button
-          className="ai-query"
-          type="button"
-          onClick={handleAnalyzeEntry}
-          disabled={!canAnalyzeEntry}
-        >
-          <Sparkles size={17} />
-          {isAnalyzingEntry || selectedEntry?.aiStatus === 'processing' ? 'Analyzing' : 'Analyze entry'}
-        </button>
-        {!sessionEmail && isSupabaseConfigured ? (
-          <p className="ai-panel-note">Sign in before running AI analysis.</p>
-        ) : null}
-      </aside>
+      ) : null}
 
       {isConfirmingDelete && selectedEntry ? (
         <div className="dialog-backdrop" role="presentation">

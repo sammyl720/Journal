@@ -115,6 +115,7 @@ h3 {
 }
 
 .icon-button,
+.drawer-launch,
 .new-entry-button,
 .ghost-button,
 .primary-button,
@@ -138,6 +139,37 @@ h3 {
 .new-entry-button {
   min-width: 84px;
   padding: 0 12px;
+}
+
+.sidebar-quick-actions {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.drawer-launch {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 54px;
+  padding: 0 12px;
+  text-align: left;
+}
+
+.drawer-launch span {
+  display: grid;
+  min-width: 0;
+}
+
+.drawer-launch strong,
+.drawer-launch small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.drawer-launch small {
+  color: #687078;
+  font-size: 0.78rem;
 }
 
 .primary-button {
@@ -189,7 +221,6 @@ h3 {
 .auth-card {
   display: grid;
   gap: 14px;
-  margin-top: 16px;
   border: 1px solid rgba(45, 52, 58, 0.12);
   border-radius: 8px;
   background: linear-gradient(180deg, #ffffff, #f6faf8);
@@ -281,7 +312,6 @@ h3 {
 .semantic-search-card {
   display: grid;
   gap: 10px;
-  margin-bottom: 14px;
   border: 1px solid rgba(31, 111, 91, 0.16);
   border-radius: 8px;
   background: #f8fbfa;
@@ -438,7 +468,7 @@ h3 {
 .topbar-actions {
   align-items: stretch;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .notice {
@@ -606,6 +636,10 @@ textarea {
   flex-direction: column;
 }
 
+.drawer-toolbar {
+  margin-top: 14px;
+}
+
 .tool-button input {
   position: absolute;
   inset: 0;
@@ -688,7 +722,6 @@ textarea {
 }
 
 .media-section {
-  margin-top: 18px;
   padding: 16px;
 }
 
@@ -751,11 +784,6 @@ textarea {
   color: #8a2f2f;
 }
 
-.ai-panel {
-  align-self: start;
-  padding: 18px;
-}
-
 .ai-icon {
   display: inline-grid;
   width: 44px;
@@ -807,6 +835,50 @@ textarea {
 .ai-panel-note {
   margin-top: 10px;
   font-size: 0.86rem;
+}
+
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 18;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(28, 31, 34, 0.42);
+}
+
+.utility-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(100%, 420px);
+  min-height: 100vh;
+  overflow: auto;
+  border-left: 1px solid rgba(54, 62, 69, 0.14);
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: -24px 0 70px rgba(28, 31, 34, 0.2);
+  padding: 16px;
+}
+
+.utility-drawer.wide {
+  width: min(100%, 720px);
+}
+
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.drawer-card {
+  margin: 0;
+}
+
+.ai-panel.drawer-card {
+  border: 1px solid rgba(45, 52, 58, 0.12);
+  border-radius: 8px;
+  background: #ffffff;
+  padding: 18px;
 }
 
 .dialog-backdrop {
@@ -863,6 +935,10 @@ textarea {
     flex-direction: row;
   }
 
+  .sidebar-quick-actions {
+    grid-template-columns: 1fr 1fr;
+  }
+
   .media-grid {
     grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   }
@@ -913,6 +989,7 @@ textarea {
 
   .topbar-actions {
     display: flex;
+    flex-wrap: wrap;
   }
 
   .editor-grid {
@@ -932,11 +1009,7 @@ textarea {
 
 @media (min-width: 1180px) {
   .app-shell {
-    grid-template-columns: minmax(260px, 320px) minmax(0, 1fr) minmax(220px, 280px);
-  }
-
-  .ai-panel {
-    grid-column: auto;
+    grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
   }
 }
 
